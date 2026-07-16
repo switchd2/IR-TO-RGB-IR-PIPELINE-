@@ -1,0 +1,9 @@
+torch
+torchvision
+rasterio
+albumentations
+streamlit
+tqdm
+matplotlib
+landsatxplore
+pyyaml

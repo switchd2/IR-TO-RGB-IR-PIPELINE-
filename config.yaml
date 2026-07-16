@@ -1,0 +1,89 @@
+# ── Data ──────────────────────────────────
+data:
+  ir_dir:  data/train/ir
+  rgb_dir: data/train/rgb
+  val_split: 0.15          # fraction held out for validation
+  seed: 42
+
+# ── Landsat 8/9 Download + Processing ────
+landsat:
+  dataset_id: landsat_ot_c2_l2   # Landsat 8+9 Collection 2 Level-2
+  max_cloud_cover: 10             # scene-level cloud % filter
+  scenes_dir: data/raw/scenes     # downloaded .tar bundles land here
+  extracted_dir: data/raw/bands   # per-scene extracted + scaled band TIFFs
+  patches_dir: data/train         # final ir/ and rgb/ patch PNGs
+  save_format: png                # png (compact) — 165 KB/pair vs 1 MB for float32 tif
+  delete_raw_after: true          # delete .tar after extraction to reclaim disk
+  patch_size: 256                 # pixels  (30 m × 256 = 7.68 km footprint)
+  patch_stride: 200               # stride  (56 px overlap for coverage variety)
+  max_cloud_pct_patch: 0.10       # reject patch if >10% cloudy pixels
+  min_contrast: 0.02              # reject patch if std < 2% of dynamic range
+  max_patches_total: 5            # HARD CAP — stops extraction once 5 pairs saved
+  # ── 500 MB Budget Breakdown ─────────────
+  # IR PNG 256×256 uint8 grayscale : ~45 KB avg
+  # RGB PNG 256×256 uint8 3-channel: ~120 KB avg
+  # Per pair total                  : ~165 KB
+  # 5 pairs × 165 KB                : ~1 MB
+  # Remaining for models/logs/code  : ~499 MB
+  # Total                           : ~500 MB ✓
+  scenes_per_region: 1            # 1 scene max
+  regions:
+    - {lat: 28.61, lon:  77.20, label: india_delhi}
+  date_range:
+    start: "2022-01-01"
+    end:   "2024-12-31"
+
+# ── Model ─────────────────────────────────
+model:
+  in_channels: 1
+  out_channels: 3
+  depth: 5
+
+# ── Training stages ───────────────────────
+stages:
+  - {resolution: 64,  epochs: 50}
+  - {resolution: 128, epochs: 50}
+  - {resolution: 256, epochs: 50}
+
+# ── Optimiser ─────────────────────────────
+optim:
+  lr: 2.0e-4
+  betas: [0.5, 0.999]
+  n_critic: 5              # D steps per G step (WGAN-GP fix)
+
+# ── Loss weights ──────────────────────────
+loss:
+  lambda_l1:  100.0
+  lambda_vgg:  10.0
+  lambda_ssim:  1.0
+  lambda_gp:   10.0
+
+# ── EMA ───────────────────────────────────
+ema:
+  enabled: true
+  decay: 0.999
+
+# ── AMP ───────────────────────────────────
+amp:
+  enabled: true
+
+# ── Checkpointing ─────────────────────────
+checkpoint:
+  dir: checkpoints
+  save_every: 10           # epochs between full saves
+
+# ── Early stopping ────────────────────────
+early_stopping:
+  enabled: true
+  patience: 15             # epochs without val-SSIM improvement
+  min_delta: 0.001
+
+# ── Logging ───────────────────────────────
+logging:
+  sample_every: 10         # epochs between sample images
+  metrics_every: 1         # epochs between val metric eval
+
+# ── Tile inference ────────────────────────
+tile_inference:
+  tile_size: 512
+  overlap: 64
